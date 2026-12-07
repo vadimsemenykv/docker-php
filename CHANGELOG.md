@@ -24,3 +24,7 @@ New rows are appended by `build-and-push.sh`.
 | 2026-12-07 | `8.3` | `8.3-20261207` | rebuild (fresh base image + apt packages) | amd64,arm64 | `sha256:bfb7148d2e13` |
 | 2026-12-07 | `8.4` | `8.4-20261207` | rebuild (fresh base image + apt packages) | amd64,arm64 | `sha256:74d3d82ccbe8` |
 | 2026-12-07 | `8.5` | `8.5-20261207` | rebuild (fresh base image + apt packages) | amd64,arm64 | `sha256:f6cac2a29bbb` |
+| 2026-12-07 | `8.2` | `8.2-20261207.2` | rebuild: OCI authors label instead of MAINTAINER | amd64,arm64 | `sha256:a1460c14cecc` |
+| 2026-12-07 | `8.3` | `8.3-20261207.2` | rebuild: OCI authors label instead of MAINTAINER | amd64,arm64 | `sha256:fcddf0571866` |
+| 2026-12-07 | `8.4` | `8.4-20261207.2` | rebuild: OCI authors label instead of MAINTAINER | amd64,arm64 | `sha256:f042b574a942` |
+| 2026-12-07 | `8.5` | `8.5-20261207.2` | rebuild: OCI authors label instead of MAINTAINER | amd64,arm64 | `sha256:b45d1072f5f4` |

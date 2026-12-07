@@ -21,6 +21,7 @@ DATE="$(date +%Y%m%d)"
 ALL=(7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5)
 SUPPORTED=(8.2 8.3 8.4 8.5)   # versions still receiving PHP security fixes
 LATEST="8.5"
+CHANGE="${CHANGE:-rebuild (fresh base image + apt packages)}"   # CHANGELOG text, override via env
 
 cd "$(dirname "$0")"
 
@@ -50,9 +51,11 @@ snapshot() { # copy current X.Y to X.Y-<push date> if that dated tag doesn't exi
 }
 
 build() {
-  local v=$1 file="DockerFile-${1//./}" platforms
+  local v=$1 file="DockerFile-${1//./}" platforms stamp="$DATE" n=1
   platforms=$(platforms_for "$v")
-  local tags=(-t "$REPO:$v" -t "$REPO:$v-$DATE")
+  # second build on the same day gets X.Y-YYYYMMDD.2, .3, ... so nothing is overwritten
+  while [ -n "$(hub_tag_date "$v-$stamp")" ]; do n=$((n + 1)); stamp="$DATE.$n"; done
+  local tags=(-t "$REPO:$v" -t "$REPO:$v-$stamp")
   [ "$v" = "$LATEST" ] && tags+=(-t "$REPO:latest")
 
   echo "=== build $v ($platforms) ==="
@@ -66,8 +69,8 @@ build() {
     .
 
   local digest
-  digest=$(docker buildx imagetools inspect "$REPO:$v-$DATE" --format '{{json .Manifest.Digest}}' | tr -d '"')
-  echo "| $(date +%Y-%m-%d) | \`$v\` | \`$v-$DATE\` | rebuild (fresh base image + apt packages) | ${platforms//linux\//} | \`${digest:0:19}\` |" >> CHANGELOG.md
+  digest=$(docker buildx imagetools inspect "$REPO:$v-$stamp" --format '{{json .Manifest.Digest}}' | tr -d '"')
+  echo "| $(date +%Y-%m-%d) | \`$v\` | \`$v-$stamp\` | $CHANGE | ${platforms//linux\//} | \`${digest:0:19}\` |" >> CHANGELOG.md
 }
 
 docker buildx create --name multiarch --use 2>/dev/null || docker buildx use multiarch
@@ -81,4 +84,4 @@ for v in "${ALL[@]}"; do snapshot "$v"; done
 if [ $# -gt 0 ]; then VERSIONS=("$@"); else VERSIONS=("${SUPPORTED[@]}"); fi
 for v in "${VERSIONS[@]}"; do build "$v"; done
 
-echo "Done: ${VERSIONS[*]} rebuilt as *-$DATE. See CHANGELOG.md"
+echo "Done: ${VERSIONS[*]} rebuilt. See CHANGELOG.md"
