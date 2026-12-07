@@ -6,7 +6,7 @@
 
 FROM php:7.1-fpm
 
-MAINTAINER Vadym Semeniuk <vadimsemenykv@gmail.com>
+LABEL org.opencontainers.image.authors="Vadym Semeniuk <vadimsemenykv@gmail.com>"
 
 #
 #--------------------------------------------------------------------------
