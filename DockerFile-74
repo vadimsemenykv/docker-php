@@ -16,10 +16,9 @@ MAINTAINER Vadym Semeniuk <vadimsemenykv@gmail.com>
 # Installing tools and PHP extentions using "apt", "docker-php", "pecl",
 #
 
-# Fix Debian Buster EOL repos
-RUN sed -i 's|http://deb.debian.org/debian|http://archive.debian.org/debian|g' /etc/apt/sources.list \
-  && sed -i 's|http://security.debian.org/debian-security|http://archive.debian.org/debian-security|g' /etc/apt/sources.list \
-  && sed -i '/buster-updates/d' /etc/apt/sources.list
+# Fix EOL Debian repos - overwrite sources.list with archive only
+RUN . /etc/os-release \
+  && echo "deb http://archive.debian.org/debian ${VERSION_CODENAME} main" > /etc/apt/sources.list
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \

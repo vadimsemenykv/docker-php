@@ -7,18 +7,30 @@ This repository provides Docker images for multiple PHP versions, configured for
 
 ## Available Tags
 
-| Tag | PHP Version | Base OS |
-|-----|-------------|---------|
-| `7.1` | PHP 7.1 | Debian Buster |
-| `7.2` | PHP 7.2 | Debian Buster |
-| `7.3` | PHP 7.3 | Debian Buster |
-| `7.4` | PHP 7.4 | Debian Buster |
-| `8.0` | PHP 8.0 | Debian Bullseye |
-| `8.1` | PHP 8.1 | Debian Bullseye |
-| `8.2` | PHP 8.2 | Debian Bullseye |
-| `8.3` | PHP 8.3 | Debian Bookworm |
-| `8.4` | PHP 8.4 | Debian Bookworm |
-| `8.5`, `latest` | PHP 8.5 | Debian Bookworm |
+| Tag | PHP status | Rebuilt | Platforms |
+|-----|------------|---------|-----------|
+| `7.1` – `7.4` | EOL, frozen | no (upstream base no longer updated) | amd64 |
+| `8.0`, `8.1` | EOL, frozen | no (upstream base no longer updated) | amd64 |
+| `8.2` | Security fixes until 2026-12-31 | yes | amd64, arm64 |
+| `8.3` | Security fixes only | yes | amd64, arm64 |
+| `8.4` | Active | yes | amd64, arm64 |
+| `8.5`, `latest` | Active | yes | amd64, arm64 |
+
+> EOL tags get no PHP or OS security fixes. Use them only for local development and testing of legacy code.
+
+### Tag scheme and history
+
+- `X.Y` is a floating tag that always points to the newest build.
+- `X.Y-YYYYMMDD` is an immutable tag for one specific build. It is never overwritten.
+
+Pin a dated tag when you need a reproducible image:
+
+```bash
+docker pull vadymsemeniuk/docker-php:8.4            # newest build
+docker pull vadymsemeniuk/docker-php:8.4-20260515   # exact build from 2026-05-15
+```
+
+Every build and its digest is listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -26,7 +38,7 @@ This repository provides Docker images for multiple PHP versions, configured for
 
 - **Multiple PHP versions**: 7.1 through 8.5, each as a separate image tag.
 - **FPM-based**: All images use `php-fpm` as the process manager.
-- **Multi-arch**: Images are built for `linux/amd64` and `linux/arm64`.
+- **Multi-arch**: PHP 8.2+ images are built for `linux/amd64` and `linux/arm64`. PHP 7.x–8.1 is `linux/amd64` only (QEMU arm64 emulation crashes on Buster/Bullseye-based images).
 - **Configurable build**: Optional extensions enabled via build arguments.
 - **Included by default**: PDO (MySQL, PostgreSQL), GD.
 
@@ -83,15 +95,22 @@ docker run -d -p 9000:9000 -v $(pwd):/var/www vadymsemeniuk/docker-php:8.4
 
 ---
 
-## Build & Push All Tags
-
-Use the provided script to build and push all versions with multi-arch support:
+## Build & Push
 
 ```bash
-./build-and-push.sh
+./build-and-push.sh            # rebuild supported versions (8.2–8.5)
+./build-and-push.sh 8.4        # rebuild specific versions
+./build-and-push.sh --snapshot # only preserve current tags, build nothing
 ```
 
-This builds all tags for `linux/amd64` and `linux/arm64` and pushes them to Docker Hub.
+The script:
+
+1. Copies every currently published `X.Y` image to `X.Y-<date it was pushed>` if that tag doesn't exist yet. This happens in the registry and takes no rebuild.
+2. Rebuilds with `--pull --no-cache` so the latest base image and apt packages are used.
+3. Pushes the result as `X.Y` and `X.Y-<today>` (and `latest` for 8.5).
+4. Appends a row to [CHANGELOG.md](CHANGELOG.md).
+
+Rebuild supported versions monthly or after a notable CVE. Check an image with `docker scout cves vadymsemeniuk/docker-php:8.4`.
 
 ---
 

@@ -1,106 +1,84 @@
 #!/bin/bash
+#
+# Rebuild and push images, keeping history.
+#
+#   ./build-and-push.sh            rebuild supported versions (SUPPORTED below)
+#   ./build-and-push.sh 8.4 8.3    rebuild only the given versions
+#   ./build-and-push.sh --snapshot only snapshot current tags, build nothing
+#
+# Every image gets two tags:
+#   X.Y           floating, always the newest build
+#   X.Y-YYYYMMDD  immutable, never overwritten
+#
+# Before anything is overwritten, the current X.Y image is copied (registry-side,
+# no rebuild) to X.Y-<date it was pushed>, so older builds stay pullable.
+# Each rebuild is appended to CHANGELOG.md.
 
-set -e
+set -eo pipefail
 
 REPO="vadymsemeniuk/docker-php"
-PLATFORMS="linux/amd64,linux/arm64"
+DATE="$(date +%Y%m%d)"
+ALL=(7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5)
+SUPPORTED=(8.2 8.3 8.4 8.5)   # versions still receiving PHP security fixes
+LATEST="8.5"
 
-# Setup buildx
+cd "$(dirname "$0")"
+
+platforms_for() {
+  case "$1" in
+    # Buster/Bullseye bases: QEMU segfaults on libc-bin when emulating arm64
+    7.*|8.0|8.1) echo "linux/amd64" ;;
+    *)           echo "linux/amd64,linux/arm64" ;;
+  esac
+}
+
+hub_tag_date() { # prints YYYYMMDD of last push, or nothing if the tag doesn't exist
+  curl -fs "https://hub.docker.com/v2/repositories/$REPO/tags/$1" 2>/dev/null \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["last_updated"][:10].replace("-",""))' 2>/dev/null || true
+}
+
+snapshot() { # copy current X.Y to X.Y-<push date> if that dated tag doesn't exist yet
+  local v=$1 pushed
+  pushed=$(hub_tag_date "$v")
+  [ -z "$pushed" ] && return 0
+  if [ -n "$(hub_tag_date "$v-$pushed")" ]; then
+    echo "snapshot $v-$pushed already exists"
+    return 0
+  fi
+  echo "snapshot $v -> $v-$pushed"
+  docker buildx imagetools create -t "$REPO:$v-$pushed" "$REPO:$v"
+}
+
+build() {
+  local v=$1 file="DockerFile-${1//./}" platforms
+  platforms=$(platforms_for "$v")
+  local tags=(-t "$REPO:$v" -t "$REPO:$v-$DATE")
+  [ "$v" = "$LATEST" ] && tags+=(-t "$REPO:latest")
+
+  echo "=== build $v ($platforms) ==="
+  docker buildx build \
+    --pull --no-cache \
+    --platform "$platforms" \
+    --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -f "$file" \
+    "${tags[@]}" \
+    --push \
+    .
+
+  local digest
+  digest=$(docker buildx imagetools inspect "$REPO:$v-$DATE" --format '{{json .Manifest.Digest}}' | tr -d '"')
+  echo "| $(date +%Y-%m-%d) | \`$v\` | \`$v-$DATE\` | rebuild (fresh base image + apt packages) | ${platforms//linux\//} | \`${digest:0:19}\` |" >> CHANGELOG.md
+}
+
 docker buildx create --name multiarch --use 2>/dev/null || docker buildx use multiarch
-docker buildx inspect --bootstrap
+docker buildx inspect --bootstrap >/dev/null
 
-docker login
+# Keep history of everything currently published, before touching any tag.
+for v in "${ALL[@]}"; do snapshot "$v"; done
 
-# PHP 7.1
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-71 \
-  -t $REPO:7.1 \
-  --push \
-  .
+[ "$1" = "--snapshot" ] && exit 0
 
-# PHP 7.2
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-72 \
-  -t $REPO:7.2 \
-  --push \
-  .
+if [ $# -gt 0 ]; then VERSIONS=("$@"); else VERSIONS=("${SUPPORTED[@]}"); fi
+for v in "${VERSIONS[@]}"; do build "$v"; done
 
-# PHP 7.3
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-73 \
-  -t $REPO:7.3 \
-  --push \
-  .
-
-# PHP 7.4
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-74 \
-  -t $REPO:7.4 \
-  --push \
-  .
-
-# PHP 8.0
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-80 \
-  -t $REPO:8.0 \
-  --push \
-  .
-
-# PHP 8.1
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-81 \
-  -t $REPO:8.1 \
-  --push \
-  .
-
-# PHP 8.2
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-82 \
-  -t $REPO:8.2 \
-  --push \
-  .
-
-# PHP 8.3
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-83 \
-  -t $REPO:8.3 \
-  --push \
-  .
-
-# PHP 8.4
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-84 \
-  -t $REPO:8.4 \
-  --push \
-  .
-
-# PHP 8.5 (also tagged as latest)
-docker buildx build \
-  --platform $PLATFORMS \
-  -f DockerFile-85 \
-  -t $REPO:8.5 \
-  -t $REPO:latest \
-  --push \
-  .
-
-echo "Done. Images pushed:"
-echo "  $REPO:7.1"
-echo "  $REPO:7.2"
-echo "  $REPO:7.3"
-echo "  $REPO:7.4"
-echo "  $REPO:8.0"
-echo "  $REPO:8.1"
-echo "  $REPO:8.2"
-echo "  $REPO:8.3"
-echo "  $REPO:8.4"
-echo "  $REPO:8.5"
-echo "  $REPO:latest"
+echo "Done: ${VERSIONS[*]} rebuilt as *-$DATE. See CHANGELOG.md"
